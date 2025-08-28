@@ -1,0 +1,30 @@
+[Defines]
+    INF_VERSION=0x00010006
+    BASE_NAME = PlayOSLoaderPkg
+    FILE_GUID = C4A0D0E7-5769-0221-1F28-5CF26FAED62D
+    MODULE_TYPE = UEFI_APPLICATION
+    VERSION_STRING = 0.0
+    ENTRY_POINT = UefiMain
+[Sources]
+    ResolutionShift.c
+    main.c
+    FilesystemLoad.c
+    Kernelaffairs.c
+    EfiPrivateUtils.c
+    gSTResloveAPIs.c
+
+[Packages]
+    MdePkg/MdePkg.dec
+    MdeModulePkg/MdeModulePkg.dec
+[Protocols]
+    gEfiLoadedImageProtocolGuid
+    gEfiDevicePathToTextProtocolGuid
+    gEfiDevicePathUtilitiesProtocolGuid
+    gEfiBlockIoProtocolGuid
+[Guids]
+    gEfiFileInfoGuid
+[LibraryClasses]
+    UefiApplicationEntryPoint
+    UefiLib
+    MemoryAllocationLib
+    BaseMemoryLib

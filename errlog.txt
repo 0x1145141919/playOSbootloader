@@ -1,0 +1,65 @@
+Build environment: Linux-6.15.7-arch1-1-x86_64-with-glibc2.41
+Build start time: 19:02:37, Jul.25 2025
+
+WORKSPACE        = /home/pangsong/OS_pj_uefi/edk2
+EDK_TOOLS_PATH   = /home/pangsong/OS_pj_uefi/edk2/BaseTools
+CONF_PATH        = /home/pangsong/OS_pj_uefi/edk2/Conf
+PYTHON_COMMAND   = python3
+
+Processing meta-data .
+
+Architecture(s)  = X64
+Build target     = DEBUG
+Toolchain        = GCC5
+
+Active Platform          = /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/PlayOSLoaderPkg.dsc
+Active Module            = /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/PlayOSLoaderPkg.inf
+ done!
+Generating code . done!
+Generating makefile . done!
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiLib/UefiLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiApplicationEntryPoint/UefiApplicationEntryPoint.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiDevicePathLib/UefiDevicePathLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiRuntimeServicesTableLib/UefiRuntimeServicesTableLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/StackCheckLibNull/StackCheckLibNull.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/BasePrintLib/BasePrintLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiMemoryAllocationLib/UefiMemoryAllocationLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/UefiBootServicesTableLib/UefiBootServicesTableLib.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/BaseDebugLibNull/BaseDebugLibNull.inf [X64]
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/BaseLib/BaseLib.inf [X64]
+Building ... /home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf [X64]
+make: 对“tbuild”无需做任何事。
+make: 对“tbuild”无需做任何事。
+Building ... /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/PlayOSLoaderPkg.inf [X64]
+"gcc" -MMD -MF /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/BUILD/DEBUG_GCC5/X64/PlayOSLoaderPkg/PlayOSLoaderPkg/OUTPUT/FilesystemLoad.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=PlayOSLoaderPkgStrings -mstack-protector-guard=global -m64 "-DEFIAPI=__attribute__((ms_abi))" -maccumulate-outgoing-args -mno-red-zone -Wno-address -mcmodel=small -fpie -fno-asynchronous-unwind-tables -Wno-address -fno-omit-frame-pointer -flto -DUSING_LTO -c -o /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/BUILD/DEBUG_GCC5/X64/PlayOSLoaderPkg/PlayOSLoaderPkg/OUTPUT/./FilesystemLoad.obj -I/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg -I/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/BUILD/DEBUG_GCC5/X64/PlayOSLoaderPkg/PlayOSLoaderPkg/DEBUG -I/home/pangsong/OS_pj_uefi/edk2/MdePkg -I/home/pangsong/OS_pj_uefi/edk2/MdePkg/Include -I/home/pangsong/OS_pj_uefi/edk2/MdePkg/Test/UnitTest/Include -I/home/pangsong/OS_pj_uefi/edk2/MdePkg/Test/Mock/Include -I/home/pangsong/OS_pj_uefi/edk2/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/home/pangsong/OS_pj_uefi/edk2/MdePkg/Include/X64 -I/home/pangsong/OS_pj_uefi/edk2/MdeModulePkg -I/home/pangsong/OS_pj_uefi/edk2/MdeModulePkg/Include -I/home/pangsong/OS_pj_uefi/edk2/MdeModulePkg/Test/Mock/Include /home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/FilesystemLoad.c
+/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/FilesystemLoad.c: 在函数‘GetKernelImage’中:
+/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/FilesystemLoad.c:46:9: 错误：隐式声明函数‘FreePool’ [-Wimplicit-function-declaration]
+   46 |         FreePool(OSLoaderLocatedPath);
+      |         ^~~~~~~~
+make: *** [GNUmakefile:326：/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/BUILD/DEBUG_GCC5/X64/PlayOSLoaderPkg/PlayOSLoaderPkg/OUTPUT/FilesystemLoad.obj] 错误 1
+
+
+build.py...
+ : error 7000: Failed to execute command
+	make tbuild [/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/BUILD/DEBUG_GCC5/X64/PlayOSLoaderPkg/PlayOSLoaderPkg]
+
+
+build.py...
+ : error F002: Failed to build module
+	/home/pangsong/OS_pj_uefi/edk2/PlayOSLoaderPkg/PlayOSLoaderPkg.inf [X64, GCC5, DEBUG]
+
+- Failed -
+Build end time: 19:02:38, Jul.25 2025
+Build total time: 00:00:01
+

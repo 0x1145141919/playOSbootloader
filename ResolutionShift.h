@@ -1,0 +1,4 @@
+EFI_STATUS EFIAPI ShiftResolution();
+EFI_STATUS TextInputChar8(IN UINTN MaxCount,OUT CHAR8*result);
+EFI_STATUS TextInputChar16(IN UINTN MaxCount,OUT CHAR16 *result);
+#define TEXT_BUFFER_MAX_COUNT 4096

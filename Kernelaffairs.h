@@ -1,0 +1,2 @@
+
+EFI_STATUS LoadKernel(EFI_FILE_PROTOCOL*KernelImage,EFI_PHYSICAL_ADDRESS*KernelEntryPoint);

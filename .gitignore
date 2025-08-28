@@ -1,0 +1,18 @@
+# EDK2 编译文件
+/BUILD/
+/*.efi
+/*.pdb
+/*.map
+/*.obj
+/*.lib
+/*.dll
+
+# 中间文件
+/**/*.o
+/**/*.obj
+/**/*.d
+
+# 日志和临时文件
+/*.log
+/*.tmp
+/nmake.err
