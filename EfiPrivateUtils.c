@@ -234,10 +234,11 @@ EFI_STATUS PrintMemMap()
     
     // 分配缓冲区（增加额外空间）
     UINTN ExtraSize = 8 * DescriptorSize;
+    MemoryMapSize +=ExtraSize;
     Status = gBS->AllocatePages(
         AllocateAnyPages,
-        EfiRuntimeServicesData,
-        EFI_SIZE_TO_PAGES(MemoryMapSize + ExtraSize),
+        EfiLoaderData,
+        EFI_SIZE_TO_PAGES(MemoryMapSize),
         (EFI_PHYSICAL_ADDRESS *)&MemoryMap
     );
     if (EFI_ERROR(Status)) {
@@ -254,7 +255,7 @@ EFI_STATUS PrintMemMap()
         &DescriptorVersion
     );
     if (EFI_ERROR(Status)) {
-        Print(L"GetMemoryMap failed: %r\n", Status);
+        Print(L"GetMemoryMap failed: %d\n", Status);
         Print(L"Required size: %u, Allocated size: %u\n", 
               MemoryMapSize, (MemoryMapSize + ExtraSize));
         gBS->FreePages((EFI_PHYSICAL_ADDRESS)MemoryMap, 

@@ -1,223 +1,245 @@
 #include "global.h"
 #include "FilesystemLoad.h"
-
+#include "Kernelaffairs.h"
+#include "Protocol/SimpleFileSystem.h"
 #include <Protocol/LoadedImage.h>
 #include <Protocol/DevicePathToText.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/DevicePathUtilities.h>
+#include <Guid/FileInfo.h> 
 #include <Protocol/BlockIo.h>
+#include <elf.h>
+struct symbol_entry {
+    UINT64 address;
+    char name[119];
+    UINT8 type;
+};
+UINT64 Ksymbols_phyaddress;
+UINT32 Ksymbols_entry_size;
+UINT32 Ksymbols_entry_count;
+EFI_PHYSICAL_ADDRESS LastLoadedElfEntryPoint;
+extern EFI_STATUS GetFileSize(EFI_FILE_PROTOCOL *File, UINT64 *FileSize);
+static VOID
+InitLoadedFileEntry(
+    struct loaded_file_entry *Entry,
+    UINT16 FileType
+)
+{
+    gBS->SetMem(Entry, sizeof(*Entry), 0);
+    Entry->file_type = FileType;
+}
 
-/**
- * 获取内核镜像文件
- * 
- * 根据指定的方式（手动或自动）从文件系统中查找并返回内核镜像文件。
- * 如果是手动选择模式，会列出所有可用的磁盘分区供用户选择；
- * 如果是自动选择模式，则从当前加载镜像所在的设备加载内核。
- *
- * @param[in] Manual_or_Auto 选择模式，MANUAL_SELECT表示手动选择，AUTO_SELECT表示自动选择
- *
- * @retval EFI_FILE_PROTOCOL* 成功时返回内核镜像文件句柄，调用者负责关闭
- * @retval NULL               失败时返回NULL
- */
-EFI_FILE_PROTOCOL* GetKernelImage(UINT64 Manual_or_Auto) {
-    EFI_STATUS Status = EFI_SUCCESS;
-    EFI_FILE_PROTOCOL *Root = NULL;
-    EFI_FILE_PROTOCOL *KernelImage = NULL;
-    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *SimpleFileSystemForKernelImage = NULL;
-    EFI_DEVICE_PATH_TO_TEXT_PROTOCOL *pathwriter = NULL;
-    EFI_HANDLE *DisksPartionHandles = NULL;
-    UINTN DisksPartionHandleCount = 0;
+static VOID
+CopyPathToLoadedFileEntryName(
+    CHAR16 *FilePath,
+    struct loaded_file_entry *Entry
+)
+{
+    UINTN Index;
 
-    // 获取DevicePathToText协议
-    Status = gBS->LocateProtocol(
-        &gEfiDevicePathToTextProtocolGuid,
+    if (FilePath == NULL) {
+        return;
+    }
+
+    for (Index = 0; Index < sizeof(Entry->file_name) - 1 && FilePath[Index] != L'\0'; Index++) {
+        Entry->file_name[Index] = (FilePath[Index] <= 0x7f) ? (CHAR8)FilePath[Index] : '?';
+    }
+
+    Entry->file_name[Index] = '\0';
+}
+
+static EFI_STATUS
+OpenImageRootVolume(
+    EFI_FILE_PROTOCOL **Root
+)
+{
+    EFI_STATUS Status;
+    EFI_LOADED_IMAGE_PROTOCOL *LoadedImage;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *SimpleFileSystem;
+
+    if (Root == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    *Root = NULL;
+
+    Status = gBS->HandleProtocol(
+        ImageHandle,
+        &gEfiLoadedImageProtocolGuid,
+        (VOID **)&LoadedImage
+    );
+    if (EFI_ERROR(Status)) {
+        return Status;
+    }
+
+    Status = gBS->OpenProtocol(
+        LoadedImage->DeviceHandle,
+        &gEfiSimpleFileSystemProtocolGuid,
+        (VOID **)&SimpleFileSystem,
+        ImageHandle,
         NULL,
-        (VOID**)&pathwriter
+        EFI_OPEN_PROTOCOL_GET_PROTOCOL
     );
     if (EFI_ERROR(Status)) {
-        Print(L"Error: Failed to locate DevicePathToText protocol (%r)\n", Status);
-        return NULL;
+        return Status;
     }
 
-    // 手动选择模式：列出所有磁盘分区供用户选择
-    if (Manual_or_Auto == MANUAL_SELECT) {
-        // 获取所有支持BlockIo协议的句柄
-        Status = gBS->LocateHandleBuffer(
-            ByProtocol,
-            &gEfiBlockIoProtocolGuid,
-            NULL,
-            &DisksPartionHandleCount,
-            &DisksPartionHandles
-        );
-        if (EFI_ERROR(Status)) {
-            Print(L"Error: Failed to locate BlockIo handles (%r)\n", Status);
-            return NULL;
-        }
+    return SimpleFileSystem->OpenVolume(SimpleFileSystem, Root);
+}
 
-        // 遍历所有磁盘分区，显示逻辑分区信息
-        for (UINTN i = 0; i < DisksPartionHandleCount; i++) {
-            EFI_BLOCK_IO_PROTOCOL *BlockIo = NULL;
-            Status = gBS->HandleProtocol(
-                DisksPartionHandles[i],
-                &gEfiBlockIoProtocolGuid,
-                (VOID**)&BlockIo
-            );
-            if (EFI_ERROR(Status)) {
-                Print(L"Warning: Failed to get BlockIo protocol for handle %d (%r)\n", i, Status);
-                continue;
-            }
+static EFI_STATUS
+ReadFileIntoPages(
+    EFI_FILE_PROTOCOL *File,
+    UINT64 FileSize,
+    VOID **RawData
+)
+{
+    EFI_STATUS Status;
+    EFI_PHYSICAL_ADDRESS BufferAddress;
+    UINTN ReadSize;
 
-            if (BlockIo->Media && BlockIo->Media->LogicalPartition) {
-                Print(L"Disk %d: BlockSize=%d, LastBlock=%d\n",
-                    i, BlockIo->Media->BlockSize, BlockIo->Media->LastBlock);
-                
-                EFI_DEVICE_PATH_PROTOCOL *DiskDevicePath = NULL;
-                Status = gBS->HandleProtocol(
-                    DisksPartionHandles[i],
-                    &gEfiDevicePathProtocolGuid,
-                    (VOID**)&DiskDevicePath
-                );
-                if (EFI_ERROR(Status)) {
-                    Print(L"Warning: Failed to get DevicePath for handle %d (%r)\n", i, Status);
-                    continue;
-                }
-
-                CHAR16 *DiskDevicePathText = pathwriter->ConvertDevicePathToText(
-                    DiskDevicePath,
-                    TRUE,
-                    TRUE
-                );
-                if (DiskDevicePathText != NULL) {
-                    Print(L"Disk [%d]DevicePath: %s\n", i, DiskDevicePathText);
-                    FreePool(DiskDevicePathText);
-                }
-            }
-        }
-
-        // 用户选择分区
-        UINTN SelectedPartion = 0;
-        do {
-            Print(L"Please select the partition you want to load kernel from (0-%d):\n", 
-                  DisksPartionHandleCount-1);
-            
-            CHAR16 QueryModeInputText[4];
-            gBS->SetMem(QueryModeInputText, sizeof(QueryModeInputText), 0);
-            Status = TextInputChar16(4, QueryModeInputText);
-            if (EFI_ERROR(Status)) {
-                Print(L"Error: Failed to get user input (%r)\n", Status);
-                goto CLEANUP;
-            }
-
-            SelectedPartion = StrDecimalToUintn(QueryModeInputText);
-            if (SelectedPartion >= DisksPartionHandleCount) {
-                Print(L"Invalid partition number %d\n", SelectedPartion);
-            }
-        } while (SelectedPartion >= DisksPartionHandleCount);
-
-        // 打开文件系统协议
-        Status = gBS->OpenProtocol(
-            DisksPartionHandles[SelectedPartion],
-            &gEfiSimpleFileSystemProtocolGuid,
-            (void**)&SimpleFileSystemForKernelImage,
-            ImageHandle,
-            NULL,
-            EFI_OPEN_PROTOCOL_GET_PROTOCOL
-        );
-        if (EFI_ERROR(Status)) {
-            Print(L"Error: Failed to open SimpleFileSystem protocol (%r)\n", Status);
-            goto CLEANUP;
-        }
-    } 
-    // 自动选择模式：从当前加载镜像所在设备加载内核
-    else {
-        EFI_LOADED_IMAGE_PROTOCOL *OSLoaderImage = NULL;
-        Status = gBS->HandleProtocol(
-            ImageHandle,
-            &gEfiLoadedImageProtocolGuid,
-            (VOID**)&OSLoaderImage
-        );
-        if (EFI_ERROR(Status)) {
-            Print(L"Error: LoadedImage protocol failed (%r)\n", Status);
-            goto CLEANUP;
-        }
-
-        EFI_DEVICE_PATH_PROTOCOL *LoaderDevicePath = NULL;
-        Status = gBS->HandleProtocol(
-            OSLoaderImage->DeviceHandle,
-            &gEfiDevicePathProtocolGuid,
-            (VOID**)&LoaderDevicePath
-        );
-        if (EFI_ERROR(Status)) {
-            Print(L"Error: Failed to get DevicePath protocol (%r)\n", Status);
-            goto CLEANUP;
-        }
-        
-        CHAR16* OSLoaderDevicePath = pathwriter->ConvertDevicePathToText(
-            LoaderDevicePath,
-            FALSE,
-            FALSE
-        );
-        if (OSLoaderDevicePath != NULL) {
-            Print(L"OSLoader's device is %s\n", OSLoaderDevicePath);
-            FreePool(OSLoaderDevicePath);
-        }
- 
-        Status = gBS->OpenProtocol(
-            OSLoaderImage->DeviceHandle,
-            &gEfiSimpleFileSystemProtocolGuid,
-            (VOID**)&SimpleFileSystemForKernelImage,
-            ImageHandle,
-            NULL,
-            EFI_OPEN_PROTOCOL_GET_PROTOCOL
-        );
-        if (EFI_ERROR(Status)) {
-            Print(L"Error: SimpleFileSystem protocol failed (%r)\n", Status);
-            goto CLEANUP;
-        }
+    if (File == NULL || RawData == NULL) {
+        return EFI_INVALID_PARAMETER;
     }
 
-    // 打开卷
-    Status = SimpleFileSystemForKernelImage->OpenVolume(
-        SimpleFileSystemForKernelImage,
-        &Root
+    *RawData = NULL;
+
+    if (FileSize == 0) {
+        return EFI_SUCCESS;
+    }
+
+    BufferAddress = 0;
+    Status = gBS->AllocatePages(
+        AllocateAnyPages,
+        EfiLoaderData,
+        EFI_SIZE_TO_PAGES(FileSize),
+        &BufferAddress
     );
     if (EFI_ERROR(Status)) {
-        Print(L"Error: OpenVolume failed (%r)\n", Status);
-        goto CLEANUP;
+        return Status;
     }
 
-    // 尝试打开内核镜像文件
-    Status = Root->Open(
+    gBS->SetMem((VOID *)(UINTN)BufferAddress, (UINTN)FileSize, 0);
+
+    Status = File->SetPosition(File, 0);
+    if (EFI_ERROR(Status)) {
+        gBS->FreePages(BufferAddress, EFI_SIZE_TO_PAGES(FileSize));
+        return Status;
+    }
+
+    ReadSize = (UINTN)FileSize;
+    Status = File->Read(File, &ReadSize, (VOID *)(UINTN)BufferAddress);
+    if (EFI_ERROR(Status) || ReadSize != (UINTN)FileSize) {
+        gBS->FreePages(BufferAddress, EFI_SIZE_TO_PAGES(FileSize));
+        return EFI_ERROR(Status) ? Status : EFI_DEVICE_ERROR;
+    }
+
+    *RawData = (VOID *)(UINTN)BufferAddress;
+    return EFI_SUCCESS;
+}
+
+struct loaded_file_entry load_file_in_image_filesystem(
+  CHAR16* FilePath,
+  UINT16 FileType,
+  EFI_STATUS *Status
+)
+{
+    EFI_STATUS LocalStatus;
+    EFI_FILE_PROTOCOL *Root;
+    EFI_FILE_PROTOCOL *File;
+    EFI_PHYSICAL_ADDRESS KernelEntry;
+    UINT64 FileSize;
+    struct loaded_file_entry Entry;
+
+    InitLoadedFileEntry(&Entry, FileType);
+    CopyPathToLoadedFileEntryName(FilePath, &Entry);
+
+    if (Status == NULL) {
+        return Entry;
+    }
+
+    if (FilePath == NULL) {
+        *Status = EFI_INVALID_PARAMETER;
+        return Entry;
+    }
+
+    Root = NULL;
+    File = NULL;
+    KernelEntry = 0;
+    FileSize = 0;
+
+    LocalStatus = OpenImageRootVolume(&Root);
+    if (EFI_ERROR(LocalStatus)) {
+        *Status = LocalStatus;
+        return Entry;
+    }
+
+    LocalStatus = Root->Open(
         Root,
-        &KernelImage,
-        L"\\kernel.elf",
+        &File,
+        FilePath,
         EFI_FILE_MODE_READ,
         0
     );
-    if (EFI_ERROR(Status)) {
-        Print(L"Error: Failed to open kernel.elf (%r)\n", Status);
+    if (EFI_ERROR(LocalStatus)) {
+        *Status = LocalStatus;
+        Root->Close(Root);
+        return Entry;
+    }
+
+    LocalStatus = GetFileSize(File, &FileSize);
+    if (EFI_ERROR(LocalStatus)) {
         goto CLEANUP;
     }
+    Entry.file_size = (uint64_t)FileSize;
 
-    Print(L"Kernel Image found!\n");
+    switch (FileType) {
+    case LOADED_FILE_ENTRY_TYPE_ELF_REAL_LOAD:
+        LocalStatus = LoadKernel(File, &KernelEntry);
+        if (!EFI_ERROR(LocalStatus)) {
+            LastLoadedElfEntryPoint = KernelEntry;
+        }
+        Entry.raw_data = NULL;
+        break;
+
+    case LOADED_FILE_ENTRY_TYPE_BINARY:
+        LocalStatus = ReadFileIntoPages(File, Entry.file_size, &Entry.raw_data);
+        break;
+
+    case LOADED_FILE_ENTRY_TYPE_ELF_NO_LOAD:
+        LocalStatus = ReadFileIntoPages(File, Entry.file_size, &Entry.raw_data);
+        if (EFI_ERROR(LocalStatus)) {
+            break;
+        }
+
+        if (Entry.file_size < sizeof(Elf64_Ehdr)) {
+            LocalStatus = EFI_LOAD_ERROR;
+            break;
+        }
+
+        LocalStatus = ElfHeaderCheck((Elf64_Ehdr *)Entry.raw_data, (UINTN)Entry.file_size);
+        if (EFI_ERROR(LocalStatus) && Entry.raw_data != NULL) {
+            gBS->FreePages(
+                (EFI_PHYSICAL_ADDRESS)(UINTN)Entry.raw_data,
+                EFI_SIZE_TO_PAGES(Entry.file_size)
+            );
+            Entry.raw_data = NULL;
+        }
+        break;
+
+    default:
+        LocalStatus = EFI_UNSUPPORTED;
+        break;
+    }
 
 CLEANUP:
-    // 清理资源
-    if (DisksPartionHandles != NULL) {
-        FreePool(DisksPartionHandles);
+    if (File != NULL) {
+        File->Close(File);
     }
-    
-    // 如果失败，关闭已打开的文件和卷
-    if (KernelImage == NULL) {
-        if (Root != NULL) {
-            Root->Close(Root);
-        }
-    } else {
-        // 成功时只关闭Root，KernelImage由调用者关闭
-        if (Root != NULL) {
-            Root->Close(Root);
-        }
+    if (Root != NULL) {
+        Root->Close(Root);
     }
 
-    return KernelImage;
+    *Status = LocalStatus;
+    return Entry;
 }

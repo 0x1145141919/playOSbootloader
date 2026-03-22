@@ -121,7 +121,6 @@ EFI_STATUS LoadKernelOnlyForStatic(TypeForKernelELFInfo*KernelELFInfo,EFI_FILE_P
         if(ProgramHeaders[i].p_type==PT_LOAD)
         { 
            EFI_PHYSICAL_ADDRESS DestinationAddress=ProgramHeaders[i].p_paddr;
-            Print(L"in %u\n",i);
            Status=gBS->AllocatePages(
             AllocateAddress,
              (ProgramHeaders[i].p_flags & PF_X) ? EfiLoaderCode : EfiLoaderData,
@@ -130,7 +129,7 @@ EFI_STATUS LoadKernelOnlyForStatic(TypeForKernelELFInfo*KernelELFInfo,EFI_FILE_P
             );
             if(EFI_ERROR(Status))
             {   
-            Print(L"[Error] AllocatePages failed: %r\n",Status);
+            Print(L"in %u,[Error] AllocatePages failed: %u\n",i,Status);
             return Status;
             }
             gBS->SetMem((void*)DestinationAddress,ProgramHeaders[i].p_memsz,0);

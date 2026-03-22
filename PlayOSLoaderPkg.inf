@@ -28,3 +28,6 @@
     UefiLib
     MemoryAllocationLib
     BaseMemoryLib
+[BuildOptions]
+    +   GCC:*_*_*_CC_FLAGS = -g0 -nostdlib -Wl,--oformat=elf64-x86-64 -Wl,--emit-relocs
+    +   GCC:*_*_*_DLINK_FLAGS = -Wl,--build-id=sha1 -Wl,--no-gc-sections
